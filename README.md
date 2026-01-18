@@ -1,6 +1,6 @@
 # Chemical Ingredient Translator: Chinese → Russian
 
-A Claude Code skill that translates chemical ingredient names (commonly used in cosmetics) from Chinese to Russian using PubChem and Wikidata APIs.
+A Claude Code skill that translates chemical ingredient names (commonly used in cosmetics) from Chinese to Russian using PubChem and Wikidata APIs with **Excel batch processing support**.
 
 ## Overview
 
@@ -11,21 +11,23 @@ This skill provides accurate Russian translations of chemical names by combining
 ## Features
 
 - ✅ Translates chemical names from Chinese or English to Russian
+- ✅ **Excel batch processing** - Process hundreds of ingredients at once
 - ✅ Provides chemical information (molecular formula, weight, IUPAC name)
 - ✅ Includes verification URLs for manual validation
 - ✅ Supports CAS number lookup
-- ✅ Batch processing mode
+- ✅ Text file batch processing mode
 - ✅ No API keys required (both APIs are free)
 - ✅ Comprehensive error handling
+- ✅ Progress tracking and status reporting
 
 ## Installation
 
 ### Prerequisites
 
 1. **Claude Code CLI** - Install from [claude.ai/claude-code](https://claude.ai/claude-code)
-2. **Python requests library**:
+2. **Python libraries**:
    ```bash
-   pip install requests
+   pip install requests pandas openpyxl
    ```
 
 ### Setup
@@ -56,12 +58,53 @@ This skill provides accurate Russian translations of chemical names by combining
 # Search by CAS number
 /chem-translate-ru --cas 56-81-5
 
-# Batch processing
+# Batch processing (text file)
 /chem-translate-ru --batch ingredients.txt
+
+# Excel batch processing
+/chem-translate-ru --excel ingredients.xlsx
+
+# Excel with custom column names
+/chem-translate-ru --excel ingredients.xlsx --input-col "中文名称" --output-col "俄语翻译"
 
 # Verbose output (show API details)
 /chem-translate-ru niacinamide --verbose
 ```
+
+### Excel Batch Processing
+
+The Excel mode is perfect for processing large lists of ingredients:
+
+**Input Excel Format:**
+Your Excel file should have at least one column with chemical names:
+
+| 中文名称 | 其他信息 |
+|---------|---------|
+| 透明质酸 | 保湿剂 |
+| 烟酰胺 | 美白成分 |
+| 水杨酸 | 去角质 |
+
+**Command:**
+```bash
+/chem-translate-ru --excel ingredients.xlsx --input-col "中文名称"
+```
+
+**Output:**
+Creates a new file `ingredients_translated.xlsx` with additional columns:
+
+| 中文名称 | 其他信息 | Russian Translation | English Name | PubChem CID | Status |
+|---------|---------|---------------------|--------------|-------------|---------|
+| 透明质酸 | 保湿剂 | Гиалуроновая кислота | Hyaluronic Acid | 24759 | Success |
+| 烟酰胺 | 美白成分 | Никотинамид | Nicotinamide | 936 | Success |
+| 水杨酸 | 去角质 | салициловая кислота | Salicylic Acid | 338 | Success |
+
+**Features:**
+- ✅ Preserves all original columns
+- ✅ Adds translation results in new columns
+- ✅ Shows progress for each ingredient
+- ✅ Includes success/failure status
+- ✅ Rate limiting to respect API limits
+- ✅ Saves results to new file (original file unchanged)
 
 ## Example Output
 

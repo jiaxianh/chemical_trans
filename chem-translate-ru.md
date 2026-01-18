@@ -1,10 +1,10 @@
 # Chemical Ingredient Translator: Chinese → Russian
 
 **Skill Name**: chem-translate-ru
-**Version**: 2.0.0
-**Description**: Translates Chinese chemical ingredient names (cosmetics) to Russian using PubChem + Wikidata APIs
-**Tags**: chemistry, translation, cosmetics, api, pubchem, wikidata
-**Dependencies**: Python requests library
+**Version**: 3.0.0
+**Description**: Translates Chinese chemical ingredient names (cosmetics) to Russian using PubChem + Wikidata APIs with Excel batch processing support
+**Tags**: chemistry, translation, cosmetics, api, pubchem, wikidata, excel
+**Dependencies**: Python requests, pandas, openpyxl libraries
 
 ---
 
@@ -17,8 +17,14 @@
 # With CAS number
 /chem-translate-ru --cas 9004-61-9
 
-# Batch mode
+# Batch mode (text file)
 /chem-translate-ru --batch ingredients.txt
+
+# Excel batch mode
+/chem-translate-ru --excel input.xlsx
+
+# Excel with custom columns
+/chem-translate-ru --excel input.xlsx --input-col "中文名称" --output-col "俄语翻译"
 
 # Verbose output
 /chem-translate-ru 烟酰胺 --verbose
@@ -32,13 +38,17 @@ When this skill is invoked, follow these steps to translate Chinese chemical ing
 
 ### Step 1: Parse Input and Validate
 
-1. Extract the Chinese chemical name from the user's input
+1. Extract the chemical name from the user's input
 2. Check for optional flags:
-   - `--cas`: User provided a CAS number instead of Chinese name
-   - `--batch`: Process multiple ingredients from a file
+   - `--cas`: User provided a CAS number instead of chemical name
+   - `--batch`: Process multiple ingredients from a text file (one per line)
+   - `--excel`: Process ingredients from an Excel file
+   - `--input-col`: Excel column name for input (default: first column or "Chinese Name")
+   - `--output-col`: Excel column name for output (default: "Russian Translation")
    - `--verbose`: Show detailed API responses and processing steps
 3. Validate that input is not empty
-4. If batch mode, read the file and process each line separately
+4. If batch mode (text file), read the file and process each line separately
+5. If Excel mode, read the Excel file and process each row
 
 ### Step 2: Search PubChem for Compound
 
@@ -233,9 +243,138 @@ def format_success_output(chinese_name, english_name, russian_name, cid, chem_in
     return "\n".join(output)
 ```
 
----
+### Step 6: Excel Batch Processing
 
-## Error Handling
+When `--excel` flag is provided, process ingredients from an Excel file:
+
+**Python Code**:
+```python
+import pandas as pd
+
+def process_excel_batch(excel_file, input_col=None, output_col="Russian Translation", verbose=False):
+    """Process chemical translations from Excel file"""
+
+    # Read Excel file
+    try:
+        df = pd.read_excel(excel_file)
+    except Exception as e:
+        print(f"❌ Error reading Excel file: {e}")
+        return None
+
+    # Determine input column
+    if input_col is None:
+        # Use first column by default
+        input_col = df.columns[0]
+    elif input_col not in df.columns:
+        print(f"❌ Column '{input_col}' not found in Excel file")
+        print(f"Available columns: {', '.join(df.columns)}")
+        return None
+
+    # Add output columns
+    df[output_col] = ""
+    df["English Name"] = ""
+    df["PubChem CID"] = ""
+    df["Status"] = ""
+
+    print(f"Processing {len(df)} ingredients from Excel...")
+    print(f"Input column: {input_col}")
+    print("=" * 60)
+
+    return df, input_col, output_col
+```
+
+**Complete Excel Processing Workflow**:
+```python
+def translate_excel_batch(excel_file, input_col=None, output_col="Russian Translation", verbose=False):
+    """Complete workflow for Excel batch translation"""
+
+    # Step 1: Load Excel file
+    result = process_excel_batch(excel_file, input_col, output_col, verbose)
+    if result is None:
+        return
+
+    df, input_col, output_col = result
+
+    # Step 2: Process each row
+    success_count = 0
+    fail_count = 0
+
+    for idx, row in df.iterrows():
+        chemical_name = str(row[input_col]).strip()
+
+        if not chemical_name or chemical_name == 'nan':
+            df.at[idx, "Status"] = "Empty"
+            continue
+
+        print(f"\n[{idx+1}/{len(df)}] Processing: {chemical_name}")
+
+        # Try translation
+        result = translate_chemical_simple(chemical_name)
+
+        if result and result.get('russian'):
+            df.at[idx, output_col] = result['russian']
+            df.at[idx, "English Name"] = result.get('english', '')
+            df.at[idx, "PubChem CID"] = result.get('cid', '')
+            df.at[idx, "Status"] = "Success"
+            success_count += 1
+            print(f"  ✅ {result['russian']}")
+        else:
+            df.at[idx, "Status"] = "Failed"
+            fail_count += 1
+            print(f"  ❌ Translation failed")
+
+        # Rate limiting
+        time.sleep(0.5)
+
+    # Step 3: Save results
+    output_file = excel_file.replace('.xlsx', '_translated.xlsx')
+    df.to_excel(output_file, index=False)
+
+    print("\n" + "=" * 60)
+    print("BATCH TRANSLATION COMPLETE")
+    print("=" * 60)
+    print(f"Total processed: {len(df)}")
+    print(f"Successful: {success_count}")
+    print(f"Failed: {fail_count}")
+    print(f"\nOutput saved to: {output_file}")
+
+    return df
+
+def translate_chemical_simple(input_name):
+    """Simplified translation function for batch processing"""
+
+    # Try PubChem first
+    result = search_chemical(input_name)
+
+    if result and 'error' not in result:
+        cid = result['cids'][0]
+        english_name = result['english_name']
+
+        # Get Russian from Wikidata
+        russian_name = get_russian_from_wikidata(english_name)
+
+        if russian_name:
+            return {
+                'input': input_name,
+                'english': english_name,
+                'russian': russian_name,
+                'cid': cid
+            }
+
+    # If PubChem fails, try Wikidata directly
+    russian_name = get_russian_from_wikidata(input_name)
+    if russian_name:
+        return {
+            'input': input_name,
+            'english': input_name,
+            'russian': russian_name,
+            'cid': 'N/A'
+        }
+
+    return None
+```
+
+---
 
 Handle these 5 error scenarios with clear, helpful messages:
 
